@@ -132,6 +132,59 @@ class CamaServiceTest {
         assertThrows(RecursoNoEncontradoException.class, () -> camaService.asignarPaciente(1L, 5L));
     }
 
+    // ---------- trasladar ----------
+
+    @Test
+    void trasladarPaciente_liberaLaCamaVieja_yOcupaLaNueva() {
+        Paciente p = paciente(5L);
+        Cama vieja = cama(1L, EstadoCama.OCUPADA);
+        vieja.setPaciente(p);
+        Cama nueva = cama(2L, EstadoCama.DISPONIBLE);
+        when(camaRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(nueva));
+        when(camaRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(vieja));
+        when(pacienteRepository.findById(5L)).thenReturn(Optional.of(p));
+        when(camaRepository.findByPaciente_Id(5L)).thenReturn(Optional.of(vieja));
+
+        CamaDto resultado = camaService.trasladarPaciente(2L, 5L);
+
+        assertEquals(Long.valueOf(2L), resultado.getId());
+        assertEquals(EstadoCama.OCUPADA, resultado.getEstado());
+        assertEquals(Long.valueOf(5L), resultado.getPacienteId());
+        assertNull(vieja.getPaciente());
+        assertEquals(EstadoCama.DISPONIBLE, vieja.getEstado());
+        verify(camaRepository).saveAndFlush(vieja);
+    }
+
+    @Test
+    void trasladarPaciente_sinCamaPrevia_soloOcupaLaNueva() {
+        Cama nueva = cama(2L, EstadoCama.DISPONIBLE);
+        when(camaRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(nueva));
+        when(pacienteRepository.findById(5L)).thenReturn(Optional.of(paciente(5L)));
+        when(camaRepository.findByPaciente_Id(5L)).thenReturn(Optional.empty());
+
+        CamaDto resultado = camaService.trasladarPaciente(2L, 5L);
+
+        assertEquals(EstadoCama.OCUPADA, resultado.getEstado());
+        verify(camaRepository, never()).saveAndFlush(any(Cama.class));
+    }
+
+    @Test
+    void trasladarPaciente_aCamaNoDisponible_noTocaLaCamaActual() {
+        Paciente p = paciente(5L);
+        Cama vieja = cama(1L, EstadoCama.OCUPADA);
+        vieja.setPaciente(p);
+        Cama enMantenimiento = cama(2L, EstadoCama.MANTENIMIENTO);
+        when(camaRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(enMantenimiento));
+        when(pacienteRepository.findById(5L)).thenReturn(Optional.of(p));
+        when(camaRepository.findByPaciente_Id(5L)).thenReturn(Optional.of(vieja));
+
+        assertThrows(ConflictoException.class, () -> camaService.trasladarPaciente(2L, 5L));
+        assertEquals(p, vieja.getPaciente());
+        assertEquals(EstadoCama.OCUPADA, vieja.getEstado());
+        verify(camaRepository, never()).save(any(Cama.class));
+        verify(camaRepository, never()).saveAndFlush(any(Cama.class));
+    }
+
     // ---------- desasignar ----------
 
     @Test

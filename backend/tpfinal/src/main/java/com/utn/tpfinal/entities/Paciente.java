@@ -44,4 +44,9 @@ public class Paciente {
     @Enumerated(EnumType.STRING)
     @Column(name = "tipo_regimen", length = 30)
     private TipoRegimen tipoRegimen;
+
+    // Nota libre del nutricionista para cocina y camareros (RF06), ej: "cortar la carne", "sin gelatina roja".
+    // Se ve en la planilla de cocina y en el PDF. null si no hay ninguna.
+    @Column(name = "observacion_cocina", length = 300)
+    private String observacionCocina;
 }

@@ -39,6 +39,14 @@ public class AlimentoService {
                 .toList();
     }
 
+    // Solo los alimentos que aparecen en algún menú (para cargar preferencias de pacientes)
+    @Transactional(readOnly = true)
+    public List<AlimentoResponseDTO> obtenerUsadosEnMenus() {
+        return alimentoRepository.findUsadosEnMenus().stream()
+                .map(RegimenMapper::aDto)
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public AlimentoResponseDTO obtenerPorId(Long id) {
         return RegimenMapper.aDto(obtener(id));

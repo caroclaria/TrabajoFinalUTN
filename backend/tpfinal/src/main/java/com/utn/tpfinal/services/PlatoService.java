@@ -37,6 +37,7 @@ public class PlatoService {
             throw new ConflictoException("Ya existe un plato con el nombre: " + nombre);
         }
         Plato plato = new Plato(nombre, buildIngredientList(request.ingredientes()));
+        plato.setCategoria(request.categoria());
         return RegimenMapper.aDto(platoRepository.save(plato));
     }
 
@@ -63,6 +64,7 @@ public class PlatoService {
 
         List<IngredientePlato> ingredientes = buildIngredientList(request.ingredientes());
         plato.setNombre(nombre);
+        plato.setCategoria(request.categoria());
         plato.getIngredientes().clear();
         plato.getIngredientes().addAll(ingredientes);
 

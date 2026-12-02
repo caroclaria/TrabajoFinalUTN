@@ -26,6 +26,7 @@ public final class RegimenMapper {
         return new PlatoResponseDTO(
                 plato.getId(),
                 plato.getNombre(),
+                plato.getCategoria(),
                 plato.getIngredientes().stream()
                         .map(ing -> new IngredienteResponseDTO(
                                 ing.getAlimento().getId(),
@@ -41,7 +42,10 @@ public final class RegimenMapper {
                 menu.getNumeroLista(),
                 menu.getTipoRegimen(),
                 menu.getTurnoComida(),
-                menu.getPlatos().stream().map(RegimenMapper::aDto).toList());
+                menu.getPlatos().stream()
+                        .sorted(Plato.ORDEN_EN_MENU)   // entrada, principal, postre
+                        .map(RegimenMapper::aDto)
+                        .toList());
     }
 
     public static PreferenciaResponseDTO aDto(PreferenciaAlimentaria p) {

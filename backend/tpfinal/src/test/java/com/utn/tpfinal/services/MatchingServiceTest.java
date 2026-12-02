@@ -8,6 +8,7 @@ import com.utn.tpfinal.entities.Menu;
 import com.utn.tpfinal.entities.Paciente;
 import com.utn.tpfinal.entities.Plato;
 import com.utn.tpfinal.entities.PreferenciaAlimentaria;
+import com.utn.tpfinal.enums.CategoriaPlato;
 import com.utn.tpfinal.enums.SeveridadConflicto;
 import com.utn.tpfinal.enums.TipoPreferencia;
 import com.utn.tpfinal.enums.TipoRegimen;
@@ -139,6 +140,31 @@ class MatchingServiceTest {
 
         assertEquals(1, evaluadoMilanesa.reemplazos().size());
         assertEquals("Pollo al horno", evaluadoMilanesa.reemplazos().get(0).nombre());
+    }
+
+    @Test
+    void reemplazos_sonDeLaMismaCategoria_yElMenuSaleEnOrden() {
+        milanesa.setCategoria(CategoriaPlato.PRINCIPAL);
+        polloAlHorno.setCategoria(CategoriaPlato.PRINCIPAL);
+        ensaladaMixta.setCategoria(CategoriaPlato.ENTRADA);
+        Plato gelatina = plato(9L, "Gelatina");
+        gelatina.setCategoria(CategoriaPlato.POSTRE);
+
+        // El menú viene "desordenado": principal antes que entrada
+        Menu menu = menu(100L, milanesa, ensaladaMixta);
+        when(menuRepository.findById(100L)).thenReturn(Optional.of(menu));
+        // La gelatina no tiene huevo, pero es postre: no puede reemplazar a la milanesa
+        when(menuRepository.platosDelRegimenYTurno(TipoRegimen.GENERAL, TurnoComida.ALMUERZO))
+                .thenReturn(List.of(gelatina, polloAlHorno));
+        preferencias(pref(huevo, TipoPreferencia.ALERGIA));
+
+        MatchingResponseDTO r = matchingService.evaluarMenu(1L, 100L);
+
+        assertEquals("Ensalada mixta", r.platos().get(0).nombre());
+        PlatoEvaluadoDTO evaluadoMilanesa = r.platos().get(1);
+        assertEquals("Milanesa", evaluadoMilanesa.nombre());
+        assertEquals(List.of("Pollo al horno"),
+                evaluadoMilanesa.reemplazos().stream().map(x -> x.nombre()).toList());
     }
 
     @Test

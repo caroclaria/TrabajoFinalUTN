@@ -1,15 +1,23 @@
 // Un objeto por recurso del backend, con una función por endpoint.
 import { request } from './client'
 import type {
+  Alimento,
   Cama,
   Evolucion,
   EstadoCama,
   LoginResponse,
+  Matching,
+  Menu,
   Nutricionista,
   Paciente,
   Perfil,
+  PlanillaCama,
+  Preferencia,
   Rol,
   Sector,
+  TipoPreferencia,
+  TipoRegimen,
+  TurnoComida,
   Usuario,
 } from './types'
 
@@ -34,6 +42,9 @@ export const camasApi = {
   asignar: (id: number, pacienteId: number) =>
     request<Cama>(`/api/camas/${id}/asignar`, { method: 'POST', body: { pacienteId } }),
   desasignar: (id: number) => request<Cama>(`/api/camas/${id}/desasignar`, { method: 'POST' }),
+  // Mueve al paciente desde su cama actual (si tiene) a esta, en una sola transacción
+  trasladar: (id: number, pacienteId: number) =>
+    request<Cama>(`/api/camas/${id}/trasladar`, { method: 'POST', body: { pacienteId } }),
   eliminar: (id: number) => request<void>(`/api/camas/${id}`, { method: 'DELETE' }),
 }
 
@@ -81,4 +92,54 @@ export const nutricionistasApi = {
   editar: (id: number, data: { nombre: string; apellido: string }) =>
     request<Nutricionista>(`/api/nutricionistas/${id}`, { method: 'PUT', body: data }),
   eliminar: (id: number) => request<void>(`/api/nutricionistas/${id}`, { method: 'DELETE' }),
+}
+
+export const alimentosApi = {
+  // Solo los alimentos que son ingrediente de algún plato de algún menú
+  listarEnMenus: () => request<Alimento[]>('/api/alimentos?enMenus=true'),
+}
+
+export const preferenciasApi = {
+  listar: (pacienteId: number) => request<Preferencia[]>(`/api/pacientes/${pacienteId}/preferencias`),
+  crear: (pacienteId: number, alimentoId: number, tipo: TipoPreferencia) =>
+    request<Preferencia>(`/api/pacientes/${pacienteId}/preferencias`, {
+      method: 'POST',
+      body: { alimentoId, tipo },
+    }),
+  cambiarTipo: (pacienteId: number, preferenciaId: number, tipo: TipoPreferencia) =>
+    request<Preferencia>(`/api/pacientes/${pacienteId}/preferencias/${preferenciaId}`, {
+      method: 'PUT',
+      body: { tipo },
+    }),
+  eliminar: (pacienteId: number, preferenciaId: number) =>
+    request<void>(`/api/pacientes/${pacienteId}/preferencias/${preferenciaId}`, { method: 'DELETE' }),
+}
+
+export const regimenApi = {
+  indicar: (pacienteId: number, tipoRegimen: TipoRegimen) =>
+    request<{ pacienteId: number; tipoRegimen: TipoRegimen }>(`/api/pacientes/${pacienteId}/regimen`, {
+      method: 'PUT',
+      body: { tipoRegimen },
+    }),
+}
+
+export const matchingApi = {
+  // Menú que le corresponde al paciente según su régimen, para un día del ciclo y turno
+  evaluar: (pacienteId: number, numeroLista: number, turno: TurnoComida) =>
+    request<Matching>(`/api/pacientes/${pacienteId}/matching?numeroLista=${numeroLista}&turno=${turno}`),
+}
+
+export const menusApi = {
+  // Todos los menús de un día del ciclo (todos los regímenes y turnos)
+  porLista: (numeroLista: number) => request<Menu[]>(`/api/menus?numeroLista=${numeroLista}`),
+}
+
+export const cocinaApi = {
+  planilla: () => request<PlanillaCama[]>('/api/cocina/planilla'),
+  // Nota para cocina/camareros del paciente (solo nutrición y administración pueden guardarla)
+  guardarObservacion: (pacienteId: number, texto: string) =>
+    request<{ texto: string | null }>(`/api/pacientes/${pacienteId}/observacion-cocina`, {
+      method: 'PUT',
+      body: { texto },
+    }),
 }

@@ -119,6 +119,41 @@ public class CamaService {
         return aDto(camaRepository.save(cama));
     }
 
+    // Traslado: libera la cama actual del paciente (si tiene) y ocupa la nueva, todo en UNA transacción.
+    // Si la cama destino no está disponible no se toca nada, así el paciente nunca queda sin cama a mitad de camino.
+    @Transactional
+    public CamaDto trasladarPaciente(Long camaDestinoId, Long pacienteId) {
+        Cama destino = obtenerParaActualizar(camaDestinoId);
+
+        Paciente paciente = pacienteRepository.findById(pacienteId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Paciente no encontrado con id " + pacienteId));
+        if (paciente.getFechaAlta() != null) {
+            throw new ConflictoException("El paciente ya tiene el alta registrada");
+        }
+
+        Cama actual = camaRepository.findByPaciente_Id(pacienteId).orElse(null);
+        if (actual != null && actual.getId().equals(destino.getId())) {
+            return aDto(destino);   // ya está en esa cama: no hay nada que hacer
+        }
+        if (destino.getEstado() != EstadoCama.DISPONIBLE || destino.getPaciente() != null) {
+            throw new ConflictoException("La cama " + destino.getNumero()
+                    + " no está disponible (estado actual: " + destino.getEstado() + ")");
+        }
+
+        if (actual != null) {
+            Cama origen = obtenerParaActualizar(actual.getId());
+            origen.setPaciente(null);
+            origen.setEstado(EstadoCama.DISPONIBLE);
+            // saveAndFlush: la columna paciente_id es UNIQUE, así que la cama vieja tiene que liberarse
+            // en la base ANTES de que la nueva tome al paciente
+            camaRepository.saveAndFlush(origen);
+        }
+
+        destino.setPaciente(paciente);
+        destino.setEstado(EstadoCama.OCUPADA);
+        return aDto(camaRepository.save(destino));
+    }
+
     @Transactional
     public CamaDto desasignarPaciente(Long camaId) {
         Cama cama = obtenerParaActualizar(camaId);

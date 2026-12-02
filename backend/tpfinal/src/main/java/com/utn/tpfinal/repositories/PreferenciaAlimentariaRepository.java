@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,6 +18,14 @@ public interface PreferenciaAlimentariaRepository extends JpaRepository<Preferen
             order by p.alimento.nombre
             """)
     List<PreferenciaAlimentaria> findByPacienteId(@Param("pacienteId") Long pacienteId);
+
+    // Preferencias de varios pacientes en una sola consulta (planilla de cocina)
+    @Query("""
+            select p from PreferenciaAlimentaria p join fetch p.alimento
+            where p.paciente.id in :pacienteIds
+            order by p.alimento.nombre
+            """)
+    List<PreferenciaAlimentaria> findByPacienteIdIn(@Param("pacienteIds") Collection<Long> pacienteIds);
 
     Optional<PreferenciaAlimentaria> findByIdAndPaciente_Id(Long id, Long pacienteId);
 

@@ -114,6 +114,9 @@ public class PacienteService {
         return new PacienteDto(p.getId(), p.getNombre(), p.getApellido(), p.getDiagnosticoBase(),
                 p.getHistoriaClinica().getId(), p.getFechaIngreso(), p.getFechaAlta(),
                 cama != null ? cama.getId() : null,
-                cama != null ? cama.getNumero() : null);
+                cama != null ? cama.getNumero() : null,
+                cama != null ? cama.getPiso() : null,
+                cama != null ? cama.getSector() : null,
+                p.getTipoRegimen());
     }
 }

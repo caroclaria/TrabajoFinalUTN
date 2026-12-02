@@ -44,10 +44,12 @@ public class SecurityConfig {
                         .hasAnyRole("ADMINISTRADOR", "NUTRICIONISTA")
                 .requestMatchers("/api/nutricionistas/**").hasRole("ADMINISTRADOR")
 
-                .requestMatchers(HttpMethod.GET, "/api/camas/**").authenticated()
+                // Panel de camas: solo administración y nutrición. Cocina trabaja con su planilla (/api/cocina).
+                .requestMatchers(HttpMethod.GET, "/api/camas/**").hasAnyRole("ADMINISTRADOR", "NUTRICIONISTA")
                 .requestMatchers(HttpMethod.PATCH, "/api/camas/*/estado")
                         .hasAnyRole("ADMINISTRADOR", "NUTRICIONISTA")
-                .requestMatchers(HttpMethod.POST, "/api/camas/*/asignar", "/api/camas/*/desasignar")
+                .requestMatchers(HttpMethod.POST, "/api/camas/*/asignar", "/api/camas/*/desasignar",
+                        "/api/camas/*/trasladar")
                         .hasAnyRole("ADMINISTRADOR", "NUTRICIONISTA")
                 .requestMatchers("/api/camas/**").hasRole("ADMINISTRADOR")
 
@@ -63,6 +65,11 @@ public class SecurityConfig {
                         "/api/catalogo/**").authenticated()
                 .requestMatchers("/api/alimentos/**", "/api/platos/**", "/api/menus/**")
                         .hasAnyRole("ADMINISTRADOR", "NUTRICIONISTA")
+
+                // Planilla de cocina (RF06): la ven cocina, nutrición y administración.
+                // Solo expone cama, nombre, régimen y alertas alimentarias (no el diagnóstico ni la evolución).
+                .requestMatchers(HttpMethod.GET, "/api/cocina/**")
+                        .hasAnyRole("ADMINISTRADOR", "NUTRICIONISTA", "COCINA")
 
                 // Todo lo demás (los módulos de Carolina y Jazmín) exige estar logueado
                 .anyRequest().authenticated()

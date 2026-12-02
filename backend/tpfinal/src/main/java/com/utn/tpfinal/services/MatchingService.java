@@ -85,7 +85,9 @@ public class MatchingService {
         Set<Long> platosDelMenu = menu.getPlatos().stream().map(Plato::getId).collect(Collectors.toSet());
 
         List<PlatoEvaluadoDTO> evaluados = new ArrayList<>();
-        for (Plato plato : menu.getPlatos()) {
+        // Se evalúan en el orden en que se sirven: entrada, principal, postre
+        List<Plato> platosOrdenados = menu.getPlatos().stream().sorted(Plato.ORDEN_EN_MENU).toList();
+        for (Plato plato : platosOrdenados) {
             List<ConflictoDTO> conflictos = detectarConflictos(plato, restricciones);
             SeveridadConflicto severidad = masGrave(conflictos);
 
@@ -94,7 +96,7 @@ public class MatchingService {
                 if (candidatos == null) {
                     candidatos = menuRepository.platosDelRegimenYTurno(menu.getTipoRegimen(), menu.getTurnoComida());
                 }
-                reemplazos = sugerirReemplazos(candidatos, platosDelMenu, restricciones);
+                reemplazos = sugerirReemplazos(plato, candidatos, platosDelMenu, restricciones);
             }
             evaluados.add(new PlatoEvaluadoDTO(plato.getId(), plato.getNombre(), conflictos.isEmpty(),
                     severidad, conflictos, reemplazos));
@@ -127,10 +129,13 @@ public class MatchingService {
         return conflictos;
     }
 
-    // Platos del mismo régimen y turno que no están ya en el menú y no tienen NINGÚN conflicto
-    private List<PlatoReemplazoDTO> sugerirReemplazos(List<Plato> candidatos, Set<Long> platosDelMenu,
+    // Platos del mismo régimen y turno que no están ya en el menú y no tienen NINGÚN conflicto.
+    // Además deben ser de la misma categoría: un principal se reemplaza por otro principal, un postre
+    // por otro postre. Si el plato original no tiene categoría cargada, se acepta cualquiera.
+    private List<PlatoReemplazoDTO> sugerirReemplazos(Plato original, List<Plato> candidatos, Set<Long> platosDelMenu,
                                                        Map<Long, PreferenciaAlimentaria> restricciones) {
         return candidatos.stream()
+                .filter(p -> original.getCategoria() == null || original.getCategoria() == p.getCategoria())
                 .filter(p -> !platosDelMenu.contains(p.getId()))
                 .filter(p -> detectarConflictos(p, restricciones).isEmpty())
                 .limit(MAX_REEMPLAZOS)

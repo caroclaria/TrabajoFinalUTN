@@ -1,18 +1,33 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { pacientesApi } from '../api/services'
-import type { Evolucion, Paciente } from '../api/types'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { pacientesApi, regimenApi } from '../api/services'
+import { TIPOS_REGIMEN } from '../api/types'
+import type { Evolucion, Paciente, TipoRegimen } from '../api/types'
 import { useAuth } from '../auth/useAuth'
+import CamaSelector from '../components/CamaSelector'
 import ErrorBanner from '../components/ErrorBanner'
 import PacienteFormModal from '../components/PacienteFormModal'
+import PreferenciasSection from '../components/PreferenciasSection'
+import { REGIMEN } from '../ui/estados'
 import { btnPrimary, btnSecondary, card, input, label } from '../ui/styles'
 import { formatFecha, formatFechaHora } from '../utils/fechas'
 import { mensajeDe } from '../utils/errores'
 
+// Texto del enlace "Volver" según la pantalla desde la que se abrió la historia clínica
+function textoVolver(ruta: string): string {
+  if (ruta.startsWith('/cocina')) return 'Volver a la planilla'
+  if (ruta.startsWith('/camas')) return 'Volver a camas'
+  if (ruta.startsWith('/matching')) return 'Volver al matching'
+  return 'Volver a pacientes'
+}
+
 export default function PacienteDetallePage() {
   const { id } = useParams()
   const pacienteId = Number(id)
+  // Si se llegó desde la planilla (o camas / matching), "Volver" regresa ahí, con el mismo sector elegido
+  const location = useLocation()
+  const volverA = (location.state as { volverA?: string } | null)?.volverA ?? '/pacientes'
   const { session, perfil } = useAuth()
   const esNutricionista = session?.rol === 'NUTRICIONISTA'
 
@@ -25,6 +40,7 @@ export default function PacienteDetallePage() {
   const [nota, setNota] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [errorNota, setErrorNota] = useState<string | null>(null)
+  const [guardandoRegimen, setGuardandoRegimen] = useState(false)
 
   useEffect(() => {
     let activo = true
@@ -63,6 +79,19 @@ export default function PacienteDetallePage() {
     }
   }
 
+  async function indicarRegimen(tipo: TipoRegimen) {
+    if (!paciente) return
+    setGuardandoRegimen(true)
+    try {
+      await regimenApi.indicar(paciente.id, tipo)
+      recargar()
+    } catch (err) {
+      setError(mensajeDe(err))
+    } finally {
+      setGuardandoRegimen(false)
+    }
+  }
+
   async function darDeAlta() {
     if (!paciente) return
     const aviso = paciente.camaNumero
@@ -82,8 +111,8 @@ export default function PacienteDetallePage() {
     return (
       <div>
         <ErrorBanner mensaje={error ?? 'Paciente no encontrado'} />
-        <Link to="/pacientes" className="text-emerald-700 hover:underline">
-          ← Volver a pacientes
+        <Link to={volverA} className="text-emerald-700 hover:underline">
+          ← {textoVolver(volverA)}
         </Link>
       </div>
     )
@@ -95,8 +124,8 @@ export default function PacienteDetallePage() {
 
   return (
     <div>
-      <Link to="/pacientes" className="text-sm text-emerald-700 hover:underline">
-        ← Volver a pacientes
+      <Link to={volverA} className="text-sm text-emerald-700 hover:underline">
+        ← {textoVolver(volverA)}
       </Link>
 
       <ErrorBanner mensaje={error} />
@@ -122,26 +151,68 @@ export default function PacienteDetallePage() {
           </div>
         </div>
 
-        <dl className="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-3">
+        <dl className="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-4">
           <div>
             <dt className="text-slate-500">Fecha de ingreso</dt>
             <dd className="font-medium">{formatFecha(paciente.fechaIngreso)}</dd>
           </div>
           <div>
             <dt className="text-slate-500">Cama actual</dt>
-            <dd className="font-medium">{paciente.camaNumero ?? 'Sin cama asignada'}</dd>
+            <dd>
+              {internado ? (
+                <CamaSelector paciente={paciente} onCambio={recargar} onError={setError} />
+              ) : (
+                <span className="font-medium">{paciente.camaNumero ?? 'Sin cama asignada'}</span>
+              )}
+            </dd>
           </div>
           <div>
             <dt className="text-slate-500">Estado</dt>
             <dd className="font-medium">{internado ? 'Internado' : `Alta el ${formatFecha(paciente.fechaAlta)}`}</dd>
           </div>
+          <div>
+            <dt className="text-slate-500">Régimen indicado</dt>
+            <dd>
+              {internado ? (
+                <select
+                  aria-label="Régimen indicado"
+                  className={`${input} py-1`}
+                  value={paciente.tipoRegimen ?? ''}
+                  disabled={guardandoRegimen}
+                  onChange={(e) => indicarRegimen(e.target.value as TipoRegimen)}
+                >
+                  {!paciente.tipoRegimen && <option value="">Sin indicar…</option>}
+                  {TIPOS_REGIMEN.map((r) => (
+                    <option key={r} value={r}>
+                      {REGIMEN[r].label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="font-medium">
+                  {paciente.tipoRegimen ? REGIMEN[paciente.tipoRegimen].label : 'Sin indicar'}
+                </span>
+              )}
+            </dd>
+          </div>
         </dl>
+
+        {internado && (
+          <div className="mt-4">
+            <Link to={`/matching?paciente=${paciente.id}`} className="text-sm font-medium text-emerald-700 hover:underline">
+              Ver menú del día y conflictos →
+            </Link>
+          </div>
+        )}
 
         <div className="mt-4 text-sm">
           <p className="text-slate-500">Diagnóstico médico de base</p>
           <p className="whitespace-pre-wrap">{paciente.diagnosticoBase || 'Sin diagnóstico registrado'}</p>
         </div>
       </section>
+
+      {/* Preferencias, alergias e intolerancias (RF04) */}
+      <PreferenciasSection pacienteId={paciente.id} editable={internado} />
 
       {/* Evoluciones */}
       <section className="mt-6">

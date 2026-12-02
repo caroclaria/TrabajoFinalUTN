@@ -62,6 +62,13 @@ public class CamaController {
         return camaService.asignarPaciente(id, dto.getPacienteId());
     }
 
+    // Traslado: mueve al paciente desde su cama actual (si tiene) a esta, en una sola operación.
+    // POST /api/camas/7/trasladar  con body {"pacienteId": 3}
+    @PostMapping("/{id}/trasladar")
+    public CamaDto trasladar(@PathVariable("id") Long id, @Valid @RequestBody CamaAsignar dto) {
+        return camaService.trasladarPaciente(id, dto.getPacienteId());
+    }
+
     @PostMapping("/{id}/desasignar")
     public CamaDto desasignar(@PathVariable("id") Long id) {
         return camaService.desasignarPaciente(id);

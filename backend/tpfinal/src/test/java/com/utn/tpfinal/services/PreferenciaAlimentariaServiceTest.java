@@ -50,6 +50,7 @@ class PreferenciaAlimentariaServiceTest {
         when(pacienteRepository.findById(1L)).thenReturn(Optional.of(paciente));
         when(pacienteRepository.existsById(1L)).thenReturn(true);
         when(alimentoRepository.findById(8L)).thenReturn(Optional.of(mani));
+        when(alimentoRepository.estaEnAlgunMenu(8L)).thenReturn(true);
         when(preferenciaRepository.save(any(PreferenciaAlimentaria.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -68,6 +69,14 @@ class PreferenciaAlimentariaServiceTest {
 
         assertThrows(ConflictoException.class,
                 () -> service.crear(1L, new PreferenciaCreateDTO(8L, TipoPreferencia.RECHAZO)));
+    }
+
+    @Test
+    void crear_conAlimentoQueNoEstaEnNingunMenu_lanzaConflicto() {
+        when(alimentoRepository.estaEnAlgunMenu(8L)).thenReturn(false);
+
+        assertThrows(ConflictoException.class,
+                () -> service.crear(1L, new PreferenciaCreateDTO(8L, TipoPreferencia.ALERGIA)));
     }
 
     @Test

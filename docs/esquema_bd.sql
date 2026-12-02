@@ -42,7 +42,8 @@ CREATE TABLE paciente (
     tipo_regimen        VARCHAR(30)                     -- RF04/RF05: régimen indicado (NULL hasta que se indique)
                         CHECK (tipo_regimen IN ('GENERAL', 'LIQUIDO', 'BLANDO', 'BLANDO_CON_POLLO',
                                                 'HIPOSODICO', 'BLANDO_MASTICATORIO', 'DIABETICO',
-                                                'CELIACO', 'INDIVIDUAL'))
+                                                'CELIACO', 'INDIVIDUAL')),
+    observacion_cocina  VARCHAR(300)                    -- RF06: nota para cocina/camareros (planilla)
 );
  
 -- Registro inmutable: solo se insertan filas, nunca se actualizan/borran (a nivel aplicación)
@@ -88,8 +89,9 @@ CREATE TABLE preferencia_alimentaria (
 -- El régimen no es una tabla: es un valor fijo (como el turno), igual que en el enum TipoRegimen.
 
 CREATE TABLE plato (
-    id      BIGSERIAL PRIMARY KEY,
-    nombre  VARCHAR(100) NOT NULL UNIQUE
+    id         BIGSERIAL PRIMARY KEY,
+    nombre     VARCHAR(100) NOT NULL UNIQUE,
+    categoria  VARCHAR(20) CHECK (categoria IN ('ENTRADA', 'PRINCIPAL', 'POSTRE'))  -- orden dentro del menú
 );
 
 -- Ingredientes de cada plato: qué alimento lleva y en qué cantidad

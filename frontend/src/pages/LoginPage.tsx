@@ -1,33 +1,35 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import ErrorBanner from '../components/ErrorBanner'
+import { inicioPara } from '../auth/inicio'
 import { useAuth } from '../auth/useAuth'
 import { btnPrimary, card, input, label } from '../ui/styles'
 import { mensajeDe } from '../utils/errores'
 
 export default function LoginPage() {
   const { session, login } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
 
-  // Si ya hay sesión no tiene sentido mostrar el login
-  if (session) return <Navigate to="/camas" replace />
-
-  // Si el usuario venía de una página protegida, lo devolvemos ahí después de loguearse
-  const destino = (location.state as { from?: string } | null)?.from ?? '/camas'
+  // Con sesión iniciada (o recién iniciada) no se muestra el login: se va a la página de la que venía
+  // o, si no venía de ninguna, a la pantalla principal de su rol (cocina -> planilla, el resto -> camas).
+  // Si la página de origen no corresponde a su rol, RequireAuth lo vuelve a mandar a su inicio.
+  if (session) {
+    const desde = (location.state as { from?: string } | null)?.from
+    return <Navigate to={desde ?? inicioPara(session.rol)} replace />
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setEnviando(true)
     setError(null)
     try {
+      // Al guardarse la sesión el componente se vuelve a renderizar y el bloque de arriba redirige
       await login(username.trim(), password)
-      navigate(destino, { replace: true })
     } catch (err) {
       setError(mensajeDe(err))
       setEnviando(false)

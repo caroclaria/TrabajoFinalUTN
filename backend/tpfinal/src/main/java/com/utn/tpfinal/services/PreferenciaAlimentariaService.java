@@ -43,6 +43,13 @@ public class PreferenciaAlimentariaService {
         Alimento alimento = alimentoRepository.findById(dto.alimentoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Alimento no encontrado con id " + dto.alimentoId()));
 
+        // Solo se registran preferencias sobre alimentos que están en algún menú:
+        // son los que el matching puede cruzar contra el menú del día.
+        if (!alimentoRepository.estaEnAlgunMenu(alimento.getId())) {
+            throw new ConflictoException("'" + alimento.getNombre()
+                    + "' no es ingrediente de ningún plato de los menús: no se puede registrar como preferencia");
+        }
+
         // Un paciente tiene una sola preferencia por alimento: para cambiarla se edita la existente
         if (preferenciaRepository.existsByPaciente_IdAndAlimento_Id(pacienteId, alimento.getId())) {
             throw new ConflictoException("El paciente ya tiene una preferencia registrada para '"

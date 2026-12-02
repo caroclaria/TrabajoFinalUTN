@@ -24,9 +24,14 @@ public class AlimentoController {
         return new ResponseEntity<>(nuevo, HttpStatus.CREATED);
     }
 
+    // GET /api/alimentos               -> todo el catálogo
+    // GET /api/alimentos?enMenus=true  -> solo los que son ingrediente de algún plato de algún menú
     @GetMapping
-    public ResponseEntity<List<AlimentoResponseDTO>> obtenerTodos() {
-        List<AlimentoResponseDTO> lista = alimentoService.obtenerTodos();
+    public ResponseEntity<List<AlimentoResponseDTO>> obtenerTodos(
+            @RequestParam(name = "enMenus", defaultValue = "false") boolean enMenus) {
+        List<AlimentoResponseDTO> lista = enMenus
+                ? alimentoService.obtenerUsadosEnMenus()
+                : alimentoService.obtenerTodos();
         return ResponseEntity.ok(lista);
     }
 

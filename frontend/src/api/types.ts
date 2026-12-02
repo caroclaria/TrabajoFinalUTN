@@ -67,6 +67,9 @@ export interface Paciente {
   fechaAlta: string | null
   camaId: number | null
   camaNumero: string | null
+  camaPiso: number | null
+  camaSector: Sector | null
+  tipoRegimen: TipoRegimen | null
 }
 
 export interface Evolucion {
@@ -76,4 +79,112 @@ export interface Evolucion {
   nutricionistaNombre: string
   nutricionistaApellido: string
   nutricionistaMatricula: string
+}
+
+export interface Alimento {
+  id: number
+  nombre: string
+}
+
+export const TIPOS_PREFERENCIA = ['ALERGIA', 'INTOLERANCIA', 'RECHAZO', 'ACEPTADO'] as const
+export type TipoPreferencia = (typeof TIPOS_PREFERENCIA)[number]
+
+export type SeveridadConflicto = 'NINGUNA' | 'BAJA' | 'ALTA' | 'CRITICA'
+
+export interface Preferencia {
+  id: number
+  pacienteId: number
+  alimentoId: number
+  alimentoNombre: string
+  tipo: TipoPreferencia
+  severidad: SeveridadConflicto
+}
+
+export const TIPOS_REGIMEN = [
+  'GENERAL',
+  'LIQUIDO',
+  'BLANDO',
+  'BLANDO_CON_POLLO',
+  'BLANDO_MASTICATORIO',
+  'HIPOSODICO',
+  'DIABETICO',
+  'CELIACO',
+  'INDIVIDUAL',
+] as const
+export type TipoRegimen = (typeof TIPOS_REGIMEN)[number]
+
+export const TURNOS = ['DESAYUNO', 'ALMUERZO', 'MERIENDA', 'CENA'] as const
+export type TurnoComida = (typeof TURNOS)[number]
+
+// Resultado del motor de matching (RF05)
+export interface Conflicto {
+  alimentoId: number
+  alimentoNombre: string
+  tipo: TipoPreferencia
+  severidad: SeveridadConflicto
+}
+
+export interface PlatoEvaluado {
+  platoId: number
+  nombre: string
+  apto: boolean
+  severidad: SeveridadConflicto
+  conflictos: Conflicto[]
+  reemplazos: { id: number; nombre: string }[]
+}
+
+export interface Matching {
+  pacienteId: number
+  menuId: number
+  numeroLista: number
+  tipoRegimen: TipoRegimen
+  turnoComida: TurnoComida
+  apto: boolean
+  severidad: SeveridadConflicto
+  platos: PlatoEvaluado[]
+}
+
+// Catálogo de menús (GET /api/menus)
+export interface Ingrediente {
+  alimentoId: number
+  alimentoNombre: string
+  cantidad: number
+  unidadMedida: string | null
+}
+
+export type CategoriaPlato = 'ENTRADA' | 'PRINCIPAL' | 'POSTRE'
+
+export interface Plato {
+  id: number
+  nombre: string
+  categoria: CategoriaPlato | null
+  ingredientes: Ingrediente[]
+}
+
+export interface Menu {
+  id: number
+  numeroLista: number
+  tipoRegimen: TipoRegimen
+  turnoComida: TurnoComida
+  platos: Plato[]
+}
+
+// Planilla de cocina (GET /api/cocina/planilla): una fila por cama
+export interface AlertaAlimentaria {
+  alimentoId: number
+  alimentoNombre: string
+  tipo: TipoPreferencia
+}
+
+export interface PlanillaCama {
+  camaId: number
+  camaNumero: string
+  piso: number
+  sector: Sector
+  estado: EstadoCama
+  pacienteId: number | null
+  pacienteNombre: string | null
+  tipoRegimen: TipoRegimen | null
+  alertas: AlertaAlimentaria[]
+  observacion: string | null
 }

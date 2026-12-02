@@ -12,8 +12,11 @@ export default function Layout() {
   if (!session) return null
 
   const enlaces = [
-    { to: '/camas', texto: 'Camas', visible: true },
+    { to: '/cocina', texto: 'Planilla', visible: true },
+    { to: '/camas', texto: 'Camas', visible: session.rol !== 'COCINA' },
     { to: '/pacientes', texto: 'Pacientes', visible: session.rol !== 'COCINA' },
+    { to: '/menus', texto: 'Menú del día', visible: session.rol !== 'COCINA' },
+    { to: '/matching', texto: 'Matching', visible: session.rol !== 'COCINA' },
     { to: '/usuarios', texto: 'Usuarios', visible: session.rol === 'ADMINISTRADOR' },
   ].filter((e) => e.visible)
 

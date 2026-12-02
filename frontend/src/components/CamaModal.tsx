@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { camasApi } from '../api/services'
 import type { Cama, EstadoCama, Paciente } from '../api/types'
 import { ESTADO_CAMA, SECTOR_LABEL } from '../ui/estados'
@@ -16,6 +16,8 @@ interface Props {
   onClose: () => void
   onCambio: () => void // pide a la página que vuelva a cargar las camas
   onEditar: () => void
+  // Opcional: muestra el botón para dar de alta un paciente nuevo directamente en esta cama
+  onIngresarNuevo?: () => void
 }
 
 const ESTADOS_MANUALES: EstadoCama[] = ['DISPONIBLE', 'MANTENIMIENTO', 'BLOQUEADA']
@@ -28,7 +30,10 @@ export default function CamaModal({
   onClose,
   onCambio,
   onEditar,
+  onIngresarNuevo,
 }: Props) {
+  // Para que el "Volver" de la historia clínica regrese a esta misma pantalla (camas o planilla)
+  const location = useLocation()
   const [pacienteId, setPacienteId] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -69,7 +74,11 @@ export default function CamaModal({
           <p className="text-slate-500">Paciente internado</p>
           <p className="font-medium text-slate-900">{cama.pacienteNombre}</p>
           {puedeGestionar && (
-            <Link to={`/pacientes/${cama.pacienteId}`} className="text-emerald-700 hover:underline">
+            <Link
+              to={`/pacientes/${cama.pacienteId}`}
+              state={{ volverA: location.pathname + location.search }}
+              className="text-emerald-700 hover:underline"
+            >
               Ver historia clínica
             </Link>
           )}
@@ -118,6 +127,11 @@ export default function CamaModal({
                 Asignar
               </button>
             </div>
+          )}
+          {onIngresarNuevo && (
+            <button type="button" className={`${btnSecondary} mt-3 w-full`} disabled={ocupado} onClick={onIngresarNuevo}>
+              + Ingresar paciente nuevo en esta cama
+            </button>
           )}
         </div>
       )}
