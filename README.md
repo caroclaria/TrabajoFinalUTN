@@ -4,53 +4,90 @@ Trabajo Final Integrador — Tecnicatura Universitaria en Programación a Distan
 
 ## Descripción
 
-Plataforma web para la digitalización del servicio de alimentación y dietoterapia del Sanatorio "Unidos por la Salud (UxS)", que permite gestionar camas, historias clínicas nutricionales, regímenes dietoterápicos y detección automática de incompatibilidades alimentarias (alergias/rechazos) en los menús.
+Plataforma web para digitalizar el servicio de alimentación y dietoterapia del Sanatorio "Unidos por la Salud (UxS)": gestión de camas, historias clínicas nutricionales con evoluciones firmadas, regímenes y menús cíclicos, detección automática de incompatibilidades alimentarias (alergias, intolerancias, rechazos) y planilla de cocina.
 
 ## Integrantes
 
 - Claria, Carolina
 - Diaz, Natalia
-- Herrera, Jazmin
 
 **Tutor:** Juan Ignacio Schiavonni
 
-## Tecnologías utilizadas
+## Sistema en línea
+
+- Frontend (Vercel): _completar con la dirección_
+- Backend (Render): _completar con la dirección_
+
+## Tecnologías
 
 | Capa | Tecnología |
 |---|---|
-| Frontend | TypeScript + React (Vite) + Tailwind CSS |
-| Backend | Java + Spring Boot |
-| Seguridad | Spring Security + JWT |
-| Persistencia | Spring Data JPA (Hibernate) |
-| Base de datos | PostgreSQL |
-| Despliegue | Vercel (frontend) + Render (backend y base de datos) |
+| Frontend | React 19 + TypeScript (Vite) + Tailwind CSS + React Router |
+| Backend | Java 17 + Spring Boot |
+| Seguridad | Spring Security + JWT (HS256) + BCrypt |
+| Persistencia | Spring Data JPA (Hibernate), `ddl-auto=validate` |
+| Base de datos | PostgreSQL (Neon) |
+| Despliegue | Neon (base) + Render con Docker (backend) + Vercel (frontend) |
 
-## Estructura del repositorio
+## Estructura
 
 ```
-/frontend   → Aplicación React (cliente web)
-/backend    → API REST en Spring Boot
-/docs       → Documentación, propuestas e informes de avance
+/frontend   → aplicación React
+/backend/tpfinal → API REST Spring Boot (con Dockerfile)
+/docs       → esquema y scripts SQL, guía de despliegue, informe, guion del video
 ```
 
-## Instalación y ejecución local
+## Requerimientos cubiertos
 
-### Backend
-```bash
-cd backend
-./mvnw spring-boot:run
-```
+| RF | Módulo | Estado |
+|---|---|---|
+| RF01 | Usuarios, autenticación y perfil profesional | Hecho |
+| RF02 | Mapa de camas por piso y sector | Hecho |
+| RF03 | Pacientes, historia clínica y evoluciones inmutables | Hecho |
+| RF04 | Preferencias, alimentos, platos y menús cíclicos | Hecho |
+| RF05 | Matching de conflictos y reemplazos | Hecho |
+| RF06 | Planilla de cocina | Hecho |
 
-### Frontend
-```bash
-cd frontend
-npm install
-npm run dev
-```
+## Roles
+
+| Rol | Puede |
+|---|---|
+| ADMINISTRADOR | Todo: usuarios, nutricionistas, camas, pacientes, catálogo |
+| NUTRICIONISTA | Camas (asignar y estado), pacientes, evoluciones (solo él firma), preferencias, régimen, menús, matching, planilla |
+| COCINA | Solo la planilla de cocina (`/api/cocina`) y consulta de menús |
+
+## Endpoints principales
+
+- `POST /api/auth/login`, `GET /api/auth/me`
+- `/api/usuarios`, `/api/nutricionistas` (administrador)
+- `/api/camas` (+ `/{id}/asignar`, `/desasignar`, `/trasladar`, `PATCH /{id}/estado`)
+- `/api/pacientes`, `/api/pacientes/{id}/evoluciones`, `/preferencias`, `/regimen`, `/observacion-cocina`
+- `GET /api/pacientes/{id}/matching/menus/{menuId}`
+- `/api/alimentos`, `/api/platos`, `/api/menus`, `/api/catalogo`
+- `GET /api/cocina/planilla`
+
+## Instalación local
+
+1. Crear la base en Neon y ejecutar en el SQL Editor, en orden: `docs/esquema_bd.sql`, `docs/seed_menus.sql` y (opcional) `docs/datos_demo.sql`.
+2. Backend: copiar `backend/tpfinal/.env.example` a `.env`, completarlo (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`) y correr:
+   ```bash
+   cd backend/tpfinal
+   ./mvnw spring-boot:run
+   ```
+3. Frontend:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+4. Pruebas del backend: `./mvnw test` (no requieren base de datos).
 
 ## Documentación
 
-Ver `/docs` para la propuesta de proyecto, esquema de base de datos e informes de avance.
+- `docs/INFORME.md`: informe del trabajo.
+- `docs/esquema_bd.sql`: esquema de la base de datos. `docs/seed_menus.sql` y `docs/datos_demo.sql` cargan datos iniciales.
+- `docs/modulos.md` y la propuesta de proyecto: alcance y módulos.
 
-## Estado del proyecto
-2.ª Entrega — Esquema de Base de Datos y Módulos definidos.
+## Despliegue
+
+El backend se publica en Render con el `Dockerfile` de `backend/tpfinal`, el frontend en Vercel (carpeta `frontend`) y la base de datos en Neon. Las credenciales se configuran como variables de entorno en cada servicio: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` y `CORS_ORIGINS` en el backend, y `VITE_API_URL` en el frontend.
