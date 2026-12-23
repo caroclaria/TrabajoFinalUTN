@@ -1,7 +1,8 @@
 import { jsPDF } from 'jspdf'
 import { autoTable } from 'jspdf-autotable'
 import { TIPOS_REGIMEN } from '../api/types'
-import { REGIMEN, REGIMEN_CORTO, SECTOR_LABEL } from '../ui/estados'
+import type { Sector, TurnoComida } from '../api/types'
+import { REGIMEN, REGIMEN_CORTO, SECTOR_LABEL, TURNO_LABEL } from '../ui/estados'
 import type { PlanillaSector } from './planilla'
 import { textoAlertas, textoPisos } from './planilla'
 
@@ -13,25 +14,48 @@ import { textoAlertas, textoPisos } from './planilla'
 interface Opciones {
   fecha: Date
   lista: number
+  turno?: TurnoComida // comida para la que se envió la planilla (se imprime en el encabezado)
+  // Quién envió cada sector y a qué hora (registros): "Enviada a cocina a las 11:32 por Laura Pérez (Mat. MP-1)"
+  firmas?: Partial<Record<Sector, string>>
 }
 
-export function descargarPlanillasPdf(planillas: PlanillaSector[], { fecha, lista }: Opciones): void {
+export function generarPlanillasPdf(planillas: PlanillaSector[], opciones: Opciones): jsPDF {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
-
   planillas.forEach((planilla, i) => {
     if (i > 0) doc.addPage()
-    dibujarPlanilla(doc, planilla, fecha, lista)
+    dibujarPlanilla(doc, planilla, opciones)
   })
-
-  const dia = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`
-  const nombre =
-    planillas.length === 1
-      ? `planilla-${planillas[0].sector.toLowerCase()}-${dia}.pdf`
-      : `planillas-cocina-${dia}.pdf`
-  doc.save(nombre)
+  return doc
 }
 
-function dibujarPlanilla(doc: jsPDF, planilla: PlanillaSector, fecha: Date, lista: number) {
+export function descargarPlanillasPdf(planillas: PlanillaSector[], opciones: Opciones, nombre?: string): void {
+  const { fecha, turno } = opciones
+  const dia = isoDe(fecha)
+  const sufijo = turno ? `-${turno.toLowerCase()}` : ''
+  const porDefecto =
+    planillas.length === 1
+      ? `planilla-${planillas[0].sector.toLowerCase()}-${dia}${sufijo}.pdf`
+      : `planillas-cocina-${dia}${sufijo}.pdf`
+  generarPlanillasPdf(planillas, opciones).save(nombre ?? porDefecto)
+}
+
+// Muestra el PDF en una pestaña que ya se abrió (hay que abrirla en el click: si se abre después de
+// esperar al servidor, el navegador la bloquea como ventana emergente)
+export function mostrarPlanillasPdf(planillas: PlanillaSector[], opciones: Opciones, ventana: Window): void {
+  const url = URL.createObjectURL(generarPlanillasPdf(planillas, opciones).output('blob'))
+  ventana.location.href = url
+}
+
+// Nombre del archivo en los registros: día, comida y lista. Ej: "planilla_2026-12-03_almuerzo_lista-7.pdf"
+export function nombreRegistro(fecha: Date, turno: TurnoComida, lista: number): string {
+  return `planilla_${isoDe(fecha)}_${turno.toLowerCase()}_lista-${lista}.pdf`
+}
+
+function isoDe(fecha: Date): string {
+  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`
+}
+
+function dibujarPlanilla(doc: jsPDF, planilla: PlanillaSector, { fecha, lista, turno, firmas }: Opciones) {
   const ancho = doc.internal.pageSize.getWidth()
   const margen = 10
 
@@ -43,7 +67,8 @@ function dibujarPlanilla(doc: jsPDF, planilla: PlanillaSector, fecha: Date, list
   doc.text(`${textoPisos(planilla.pisos)} - ${SECTOR_LABEL[planilla.sector].toUpperCase()}`, margen, 23)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
-  doc.text(`Lista del día N.º ${lista}  ·  Internados: ${planilla.internados}`, margen, 29)
+  const comida = turno ? `${TURNO_LABEL[turno].toUpperCase()}  ·  ` : ''
+  doc.text(`${comida}Lista del día N.º ${lista}  ·  Internados: ${planilla.internados}`, margen, 29)
 
   // Recuadro de fecha (DÍA / MES / AÑO) arriba a la derecha, como en papel
   const celdas = [
@@ -135,5 +160,11 @@ function dibujarPlanilla(doc: jsPDF, planilla: PlanillaSector, fecha: Date, list
   doc.setFontSize(7)
   doc.setTextColor(90, 90, 90)
   doc.text(referencias, margen, alto - 8, { maxWidth: ancho - 2 * margen })
+  const firma = firmas?.[planilla.sector]
+  if (firma) {
+    doc.setFontSize(8)
+    doc.setTextColor(20, 20, 20)
+    doc.text(firma, margen, alto - 13)
+  }
   doc.setTextColor(20, 20, 20)
 }

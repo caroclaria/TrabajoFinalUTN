@@ -13,6 +13,8 @@ export default function Layout() {
 
   const enlaces = [
     { to: '/cocina', texto: 'Planilla', visible: true },
+    { to: '/totalizaciones', texto: 'Totalizaciones', visible: true },
+    { to: '/registros', texto: 'Registros', visible: true },
     { to: '/camas', texto: 'Camas', visible: session.rol !== 'COCINA' },
     { to: '/pacientes', texto: 'Pacientes', visible: session.rol !== 'COCINA' },
     { to: '/menus', texto: 'Menú del día', visible: session.rol !== 'COCINA' },

@@ -188,3 +188,54 @@ export interface PlanillaCama {
   alertas: AlertaAlimentaria[]
   observacion: string | null
 }
+
+// Envío de la planilla de un sector a cocina para una comida del día (POST /api/cocina/envios)
+export interface EnvioResumen {
+  id: number
+  fecha: string // "2026-12-03"
+  turno: TurnoComida
+  sector: Sector
+  fechaHoraEnvio: string // "2026-12-03T11:32:05"
+  nutricionista: string
+  matricula: string
+  internados: number
+}
+
+// Lo que ve cocina para una comida (GET /api/cocina/comidas): planillas enviadas y sectores que faltan
+export interface ComidaCocina {
+  fecha: string
+  turno: TurnoComida
+  envios: EnvioResumen[]
+  sectoresPendientes: Sector[]
+  camas: PlanillaCama[]
+}
+
+// Totalizaciones (GET /api/cocina/totalizaciones): raciones por piso y régimen de cada comida.
+// En los mapas por régimen solo vienen los regímenes con al menos una ración.
+export interface TotalPiso {
+  piso: number
+  porRegimen: Partial<Record<TipoRegimen, number>>
+  total: number
+}
+
+export interface TotalizacionComida {
+  turno: TurnoComida
+  envios: EnvioResumen[]
+  sectoresPendientes: Sector[]
+  pisos: TotalPiso[]
+  totalPorRegimen: Partial<Record<TipoRegimen, number>>
+  total: number
+}
+
+export interface Totalizaciones {
+  fecha: string
+  comidas: TotalizacionComida[]
+}
+
+// Registro de planillas enviadas (GET /api/cocina/registros): una entrada por día y comida
+export interface RegistroComida {
+  fecha: string
+  turno: TurnoComida
+  envios: EnvioResumen[]
+  internados: number
+}

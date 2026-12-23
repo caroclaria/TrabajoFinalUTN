@@ -1,30 +1,46 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { camasApi, cocinaApi, menusApi, pacientesApi } from '../api/services'
-import { TIPOS_REGIMEN } from '../api/types'
-import type { AlertaAlimentaria, Cama, Menu, Paciente, PlanillaCama, Sector, TurnoComida } from '../api/types'
+import { TIPOS_REGIMEN, TURNOS } from '../api/types'
+import type {
+  AlertaAlimentaria,
+  Cama,
+  ComidaCocina,
+  EnvioResumen,
+  Menu,
+  Paciente,
+  PlanillaCama,
+  Sector,
+  TurnoComida,
+} from '../api/types'
 import { useAuth } from '../auth/useAuth'
 import CamaModal from '../components/CamaModal'
 import ErrorBanner from '../components/ErrorBanner'
+import Modal from '../components/Modal'
 import ObservacionInput from '../components/ObservacionInput'
 import PacienteFormModal from '../components/PacienteFormModal'
 import { REGIMEN, REGIMEN_CORTO, SECTOR_LABEL, TURNO_LABEL } from '../ui/estados'
 import { btnPrimary, btnSecondary } from '../ui/styles'
-import { listaDelDia, turnoSugerido } from '../utils/ciclo'
+import { horaDe, listaDelDia, turnoActual } from '../utils/ciclo'
 import { mensajeDe } from '../utils/errores'
+import { firmasDe } from '../utils/firmas'
 import { alimentosDelDia, armarPlanillas, textoAlertas, textoPisos } from '../utils/planilla'
 import type { AlimentosDelDia, PlanillaSector } from '../utils/planilla'
 
 // Planilla de prescripción de regímenes (RF06): una por sector, como la planilla en papel.
 // Cada cama con su paciente y una X en el régimen que hay que entregarle; abajo, los totales por régimen.
 //
+// Se trabaja por comida (desayuno, almuerzo, merienda, cena; por defecto la que corresponde a la hora).
+// Cuando la planilla de un sector está lista, la nutricionista la ENVÍA A COCINA para esa comida: se guarda
+// una foto de la planilla y recién ahí cocina la ve. Una vez enviada queda cerrada para esa comida.
+//
 // Según el rol:
-//   COCINA         solo la ve y la descarga en PDF.
-//   NUTRICIONISTA  es su pantalla principal: tocando el N.º de cama gestiona la cama (estado, asignar o
-//                  ingresar un paciente) y tocando el nombre abre la historia clínica. No descarga el PDF.
-//                  Además ve en rojo las filas cuyo menú de hoy (almuerzo o cena, a elección) trae algo que el
-//                  paciente no come, con ese alimento resaltado.
-//   ADMINISTRADOR  puede hacer ambas cosas.
+//   COCINA         ve solo las planillas que nutrición ya envió para la comida elegida (y cuáles faltan),
+//                  y las descarga en PDF. Se actualiza sola cada minuto.
+//   NUTRICIONISTA  es su pantalla principal: trabaja la planilla en vivo (tocando el N.º de cama gestiona la
+//                  cama; tocando el nombre abre la historia clínica) y la envía a cocina por comida.
+//                  Además ve en rojo las filas cuyo menú de hoy para esa comida trae algo que el paciente no come.
+//   ADMINISTRADOR  ve la planilla en vivo, gestiona camas y descarga el PDF, pero no envía (no tiene matrícula).
 
 // La planilla trae lo mismo que necesita el modal de camas; solo se adapta la forma
 function aCama(f: PlanillaCama): Cama {
@@ -39,28 +55,43 @@ function aCama(f: PlanillaCama): Cama {
   }
 }
 
+function esTurno(valor: string | null): valor is TurnoComida {
+  return valor !== null && (TURNOS as readonly string[]).includes(valor)
+}
+
 export default function CocinaPage() {
   const { session } = useAuth()
   const rol = session?.rol
   const puedeGestionar = rol === 'NUTRICIONISTA' || rol === 'ADMINISTRADOR'
+  const puedeEnviar = rol === 'NUTRICIONISTA'
   const puedeDescargar = rol === 'COCINA' || rol === 'ADMINISTRADOR'
+  // Cocina no ve la planilla en vivo: solo lo que nutrición le envió para cada comida
+  const soloEnviado = rol === 'COCINA'
 
-  // El sector elegido va en la URL (?sector=PEDIATRIA): al volver de la historia clínica se ve el mismo
+  // Sector y comida van en la URL (?sector=PEDIATRIA&turno=ALMUERZO): al volver de la historia clínica se ve lo mismo
   const [params, setParams] = useSearchParams()
   const sectorElegido = params.get('sector') as Sector | null
+  const turnoParam = params.get('turno')
+  const turno: TurnoComida = esTurno(turnoParam) ? turnoParam : turnoActual()
   const location = useLocation()
 
+  function cambiar(clave: 'sector' | 'turno', valor: string) {
+    const nuevos = new URLSearchParams(params)
+    nuevos.set(clave, valor)
+    setParams(nuevos, { replace: true })
+  }
+
   const [camas, setCamas] = useState<PlanillaCama[]>([])
+  const [comida, setComida] = useState<ComidaCocina | null>(null)
   const [pacientesSinCama, setPacientesSinCama] = useState<Paciente[]>([])
   const [menusDelDia, setMenusDelDia] = useState<Menu[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [generando, setGenerando] = useState(false)
-  // Menú contra el que se controla lo que el paciente no come (por defecto, según la hora)
-  const [turnoControl, setTurnoControl] = useState<TurnoComida>(turnoSugerido())
   const [version, setVersion] = useState(0)
   const [camaAbiertaId, setCamaAbiertaId] = useState<number | null>(null)
   const [ingresandoEnCamaId, setIngresandoEnCamaId] = useState<number | null>(null)
+  const [confirmandoEnvio, setConfirmandoEnvio] = useState(false)
 
   const hoy = new Date()
   const lista = listaDelDia(hoy)
@@ -68,15 +99,19 @@ export default function CocinaPage() {
   useEffect(() => {
     let activo = true
     Promise.all([
-      cocinaApi.planilla(),
+      // Nutrición y administración trabajan sobre la planilla en vivo
+      soloEnviado ? Promise.resolve(null) : cocinaApi.planilla(),
+      // Lo que ya se envió a cocina para esta comida (cocina ve solo esto; nutrición, si ya lo envió)
+      cocinaApi.comida(turno),
       // Cocina no tiene acceso a pacientes; solo se piden para quien puede asignarlos a una cama
       puedeGestionar ? pacientesApi.listar(true) : Promise.resolve([] as Paciente[]),
       // Menús de la lista de hoy, para marcar en rojo lo que el paciente no come (solo nutrición)
       puedeGestionar ? menusApi.porLista(lista) : Promise.resolve([] as Menu[]),
     ])
-      .then(([planilla, internados, menus]) => {
+      .then(([planilla, enviada, internados, menus]) => {
         if (!activo) return
-        setCamas(planilla)
+        setCamas(planilla ?? enviada.camas)
+        setComida(enviada)
         setPacientesSinCama(internados.filter((p) => p.camaId === null))
         setMenusDelDia(menus)
         setError(null)
@@ -90,7 +125,14 @@ export default function CocinaPage() {
     return () => {
       activo = false
     }
-  }, [version, puedeGestionar, lista])
+  }, [version, puedeGestionar, soloEnviado, lista, turno])
+
+  // Cocina: se actualiza sola cada minuto para que aparezcan las planillas que nutrición va enviando
+  useEffect(() => {
+    if (!soloEnviado) return
+    const id = window.setInterval(() => setVersion((v) => v + 1), 60_000)
+    return () => window.clearInterval(id)
+  }, [soloEnviado])
 
   const recargar = () => setVersion((v) => v + 1)
   const camaAbierta = camas.find((c) => c.camaId === camaAbiertaId)
@@ -117,17 +159,26 @@ export default function CocinaPage() {
   }
 
   const planillas = armarPlanillas(camas)
-  // Solo los menús del turno elegido: así se marca lo que viene en ESE menú (almuerzo o cena), no en los dos
-  const delDia = alimentosDelDia(menusDelDia.filter((m) => m.turnoComida === turnoControl))
+  const envioPorSector = new Map((comida?.envios ?? []).map((e) => [e.sector, e]))
+  const pendientes = comida?.sectoresPendientes ?? []
+  // Solo los menús de la comida elegida: así se marca lo que viene en ESE menú
+  const delDia = alimentosDelDia(menusDelDia.filter((m) => m.turnoComida === turno))
+  // Cocina puede elegir un sector pendiente para ver que todavía no llegó
+  const eligioPendiente = soloEnviado && sectorElegido !== null && pendientes.includes(sectorElegido)
   // Si todavía no se eligió sector (o ya no existe), se muestra el primero
-  const actual = planillas.find((p) => p.sector === sectorElegido) ?? planillas[0]
+  const actual = eligioPendiente ? undefined : (planillas.find((p) => p.sector === sectorElegido) ?? planillas[0])
+  const envioActual = actual ? envioPorSector.get(actual.sector) : undefined
 
   async function descargar(cuales: PlanillaSector[]) {
     setGenerando(true)
     try {
       // Se carga la librería de PDF solo cuando hace falta, para no agrandar la carga inicial de la app
       const { descargarPlanillasPdf } = await import('../utils/planillaPdf')
-      descargarPlanillasPdf(cuales, { fecha: hoy, lista })
+      // Cocina descarga lo enviado: lleva la comida y, al pie, quién lo envió y a qué hora
+      descargarPlanillasPdf(
+        cuales,
+        soloEnviado ? { fecha: hoy, lista, turno, firmas: firmasDe(comida?.envios ?? []) } : { fecha: hoy, lista },
+      )
     } catch (e) {
       setError(mensajeDe(e))
     } finally {
@@ -140,62 +191,78 @@ export default function CocinaPage() {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Planilla de cocina</h1>
-          <p className="text-sm text-slate-500">Prescripción de regímenes alimentarios por sector.</p>
+          <p className="text-sm text-slate-500">
+            {soloEnviado
+              ? 'Planillas que nutrición envió para cada comida de hoy.'
+              : 'Prescripción de regímenes alimentarios por sector.'}
+          </p>
         </div>
-        {actual && puedeDescargar && (
+        {planillas.length > 0 && puedeDescargar && (
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btnSecondary} disabled={generando} onClick={() => descargar(planillas)}>
-              Descargar todos los sectores
+              {soloEnviado ? 'Descargar todo lo enviado' : 'Descargar todos los sectores'}
             </button>
-            <button type="button" className={btnPrimary} disabled={generando} onClick={() => descargar([actual])}>
-              {generando ? 'Generando…' : 'Descargar PDF'}
-            </button>
+            {actual && (
+              <button type="button" className={btnPrimary} disabled={generando} onClick={() => descargar([actual])}>
+                {generando ? 'Generando…' : 'Descargar PDF'}
+              </button>
+            )}
           </div>
         )}
       </div>
 
       <ErrorBanner mensaje={error} />
 
-      {/* Nutrición: qué menú de hoy se controla contra las preferencias de cada paciente */}
-      {puedeGestionar && planillas.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-slate-600">Controlar preferencias contra el menú de hoy:</span>
-          <div className="inline-flex rounded-md border border-slate-300 p-0.5">
-            {(['ALMUERZO', 'CENA'] as TurnoComida[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={turnoControl === t}
-                onClick={() => setTurnoControl(t)}
-                className={`rounded px-3 py-1 font-medium ${
-                  turnoControl === t ? 'bg-red-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {TURNO_LABEL[t]}
-              </button>
-            ))}
-          </div>
+      {/* Comida con la que se trabaja: define qué se envía (o qué se ve, en cocina) y contra qué menú se controla */}
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium text-slate-700">Comida:</span>
+        <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5" role="tablist" aria-label="Comida">
+          {TURNOS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={turno === t}
+              onClick={() => cambiar('turno', t)}
+              className={`rounded px-3 py-1 font-medium ${
+                turno === t ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {TURNO_LABEL[t]}
+            </button>
+          ))}
         </div>
-      )}
+        {comida && (
+          <span className="text-xs text-slate-500">
+            {comida.envios.length} de {comida.envios.length + pendientes.length} sectores enviados a cocina
+          </span>
+        )}
+      </div>
 
-      {/* Selector de sector: se ve una planilla por pantalla */}
-      {planillas.length > 0 && (
+      {/* Selector de sector: se ve una planilla por pantalla. ✓ = ya enviada a cocina para esta comida */}
+      {(planillas.length > 0 || (soloEnviado && pendientes.length > 0)) && (
         <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Sector">
           {planillas.map((p) => {
             const activo = p.sector === actual?.sector
+            const enviada = envioPorSector.has(p.sector)
             return (
               <button
                 key={p.sector}
                 type="button"
                 role="tab"
                 aria-selected={activo}
-                onClick={() => setParams({ sector: p.sector }, { replace: true })}
+                onClick={() => cambiar('sector', p.sector)}
                 className={`rounded-md border px-3 py-1.5 text-sm font-medium ${
                   activo
                     ? 'border-emerald-600 bg-emerald-600 text-white'
                     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
+                {!soloEnviado && enviada && (
+                  <span className="mr-1" title={`Enviada a cocina para el ${TURNO_LABEL[turno].toLowerCase()}`}>
+                    ✓
+                  </span>
+                )}
                 {SECTOR_LABEL[p.sector]}
                 <span className={`ml-1.5 text-xs ${activo ? 'text-emerald-100' : 'text-slate-400'}`}>
                   P{p.pisos.join('/')} · {p.internados}
@@ -203,11 +270,50 @@ export default function CocinaPage() {
               </button>
             )
           })}
+          {soloEnviado &&
+            pendientes.map((s) => {
+              const activo = s === sectorElegido
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  role="tab"
+                  aria-selected={activo}
+                  onClick={() => cambiar('sector', s)}
+                  className={`rounded-md border border-dashed px-3 py-1.5 text-sm ${
+                    activo ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-slate-300 text-slate-400'
+                  }`}
+                >
+                  {SECTOR_LABEL[s]} <span className="text-xs">· pendiente</span>
+                </button>
+              )
+            })}
         </div>
+      )}
+
+      {/* Nutrición: estado del envío del sector a la vista para la comida elegida */}
+      {!soloEnviado && actual && comida && (
+        <EstadoEnvio
+          sector={actual.sector}
+          turno={turno}
+          envio={envioActual}
+          puedeEnviar={puedeEnviar}
+          sinRegimen={actual.sinRegimen}
+          onEnviar={() => setConfirmandoEnvio(true)}
+        />
       )}
 
       {cargando ? (
         <p className="text-slate-500">Cargando planilla…</p>
+      ) : soloEnviado && !actual ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-5 py-6 text-amber-900">
+          <p className="font-medium">
+            {eligioPendiente && sectorElegido
+              ? `Nutrición todavía no envió la planilla de ${SECTOR_LABEL[sectorElegido]} para el ${TURNO_LABEL[turno].toLowerCase()}.`
+              : `Nutrición todavía no envió ninguna planilla para el ${TURNO_LABEL[turno].toLowerCase()} de hoy.`}
+          </p>
+          <p className="mt-1 text-sm">La pantalla se actualiza sola: va a aparecer apenas la envíen.</p>
+        </div>
       ) : !actual ? (
         <p className="text-slate-500">No hay camas cargadas.</p>
       ) : (
@@ -220,7 +326,20 @@ export default function CocinaPage() {
           onAbrirCama={setCamaAbiertaId}
           onGuardarObservacion={guardarObservacion}
           alimentosDelDia={puedeGestionar ? delDia : null}
-          turnoControl={turnoControl}
+          turnoControl={turno}
+          envio={soloEnviado ? envioActual : undefined}
+        />
+      )}
+
+      {confirmandoEnvio && actual && (
+        <ConfirmarEnvio
+          planilla={actual}
+          turno={turno}
+          onClose={() => setConfirmandoEnvio(false)}
+          onEnviado={() => {
+            setConfirmandoEnvio(false)
+            recargar()
+          }}
         />
       )}
 
@@ -247,6 +366,109 @@ export default function CocinaPage() {
   )
 }
 
+// Franja sobre la planilla (nutrición): si el sector ya se envió a cocina para esta comida, o el botón para enviarlo
+interface EstadoEnvioProps {
+  sector: Sector
+  turno: TurnoComida
+  envio: EnvioResumen | undefined
+  puedeEnviar: boolean
+  sinRegimen: number
+  onEnviar: () => void
+}
+
+function EstadoEnvio({ sector, turno, envio, puedeEnviar, sinRegimen, onEnviar }: EstadoEnvioProps) {
+  const comida = TURNO_LABEL[turno].toLowerCase()
+  if (envio) {
+    return (
+      <div className="mb-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+        <strong>✓ Enviada a cocina</strong> para el {comida} a las {horaDe(envio.fechaHoraEnvio)} por{' '}
+        {envio.nutricionista} (Mat. {envio.matricula}). Ya no se puede modificar para esta comida: los cambios que
+        hagas ahora se van a ver en la próxima comida que envíes.
+      </div>
+    )
+  }
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+      <span>
+        La planilla de <strong>{SECTOR_LABEL[sector]}</strong> para el <strong>{comida}</strong> todavía no se envió a
+        cocina.
+        {puedeEnviar && sinRegimen > 0 && (
+          <span className="block text-xs font-semibold text-red-700">
+            Indicá el régimen de todos los pacientes antes de enviarla ({sinRegimen} sin régimen).
+          </span>
+        )}
+        {!puedeEnviar && <span className="block text-xs">Solo un nutricionista puede enviarla.</span>}
+      </span>
+      {puedeEnviar && (
+        <button type="button" className={btnPrimary} disabled={sinRegimen > 0} onClick={onEnviar}>
+          Enviar {comida} a cocina
+        </button>
+      )}
+    </div>
+  )
+}
+
+// Confirmación antes de enviar: muestra lo que se va a totalizar, porque después queda cerrado
+interface ConfirmarEnvioProps {
+  planilla: PlanillaSector
+  turno: TurnoComida
+  onClose: () => void
+  onEnviado: () => void
+}
+
+function ConfirmarEnvio({ planilla, turno, onClose, onEnviado }: ConfirmarEnvioProps) {
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const regimenes = TIPOS_REGIMEN.filter((r) => planilla.totales[r] > 0)
+
+  async function enviar() {
+    setEnviando(true)
+    setError(null)
+    try {
+      await cocinaApi.enviar(planilla.sector, turno)
+      onEnviado()
+    } catch (e) {
+      setError(mensajeDe(e))
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <Modal titulo={`Enviar ${TURNO_LABEL[turno].toLowerCase()} a cocina`} onClose={onClose}>
+      <ErrorBanner mensaje={error} />
+      <p className="text-sm text-slate-700">
+        <strong>
+          {SECTOR_LABEL[planilla.sector]} ({textoPisos(planilla.pisos)})
+        </strong>{' '}
+        · {TURNO_LABEL[turno]} de hoy · {planilla.internados} internados
+      </p>
+      {regimenes.length > 0 ? (
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {regimenes.map((r) => (
+            <li key={r} className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${REGIMEN[r].badge}`}>
+              {REGIMEN[r].label}: {planilla.totales[r]}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-sm text-slate-500">No hay pacientes internados en este sector.</p>
+      )}
+      <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        Una vez enviada, la planilla de este sector para el {TURNO_LABEL[turno].toLowerCase()} queda cerrada: no se
+        puede modificar ni volver a enviar.
+      </p>
+      <div className="mt-5 flex justify-end gap-2">
+        <button type="button" className={btnSecondary} onClick={onClose} disabled={enviando}>
+          Cancelar
+        </button>
+        <button type="button" className={btnPrimary} onClick={enviar} disabled={enviando}>
+          {enviando ? 'Enviando…' : 'Enviar a cocina'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 interface PlanillaProps {
   planilla: PlanillaSector
   fecha: Date
@@ -258,6 +480,8 @@ interface PlanillaProps {
   // Solo para nutrición: alimentos del menú del día por régimen (null = no se marcan conflictos)
   alimentosDelDia: AlimentosDelDia | null
   turnoControl: TurnoComida
+  // Solo para cocina: de qué envío viene esta planilla (hora y quién la envió)
+  envio?: EnvioResumen
 }
 
 function Planilla({
@@ -270,6 +494,7 @@ function Planilla({
   onGuardarObservacion,
   alimentosDelDia,
   turnoControl,
+  envio,
 }: PlanillaProps) {
   const celdaFecha = 'border border-slate-400 px-3 text-center'
   return (
@@ -307,7 +532,15 @@ function Planilla({
               </tr>
             </tbody>
           </table>
-          <p className="mt-2 inline-block bg-yellow-200 px-2 text-sm font-bold">LISTA N.º {lista}</p>
+          <p className="mt-2 text-sm font-bold">
+            <span className="bg-emerald-100 px-2 text-emerald-900">{TURNO_LABEL[turnoControl].toUpperCase()}</span>{' '}
+            <span className="bg-yellow-200 px-2">LISTA N.º {lista}</span>
+          </p>
+          {envio && (
+            <p className="mt-1 text-xs text-slate-500">
+              Enviada a las {horaDe(envio.fechaHoraEnvio)} por {envio.nutricionista}
+            </p>
+          )}
         </div>
       </div>
 

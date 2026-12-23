@@ -24,6 +24,10 @@ public interface CamaRepository extends JpaRepository<Cama, Long> {
     // Cama que ocupa un paciente (si tiene alguna)
     Optional<Cama> findByPaciente_Id(Long pacienteId);
 
+    // Sectores que tienen al menos una cama: son los que deben enviar su planilla a cocina en cada comida
+    @Query("select distinct c.sector from Cama c")
+    List<Sector> findSectoresConCamas();
+
     // Camas que tienen un paciente asignado
     List<Cama> findByPacienteIsNotNull();
 

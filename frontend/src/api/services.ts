@@ -3,6 +3,8 @@ import { request } from './client'
 import type {
   Alimento,
   Cama,
+  ComidaCocina,
+  EnvioResumen,
   Evolucion,
   EstadoCama,
   LoginResponse,
@@ -13,10 +15,12 @@ import type {
   Perfil,
   PlanillaCama,
   Preferencia,
+  RegistroComida,
   Rol,
   Sector,
   TipoPreferencia,
   TipoRegimen,
+  Totalizaciones,
   TurnoComida,
   Usuario,
 } from './types'
@@ -135,7 +139,19 @@ export const menusApi = {
 }
 
 export const cocinaApi = {
+  // Planilla en vivo (la de trabajo de nutrición)
   planilla: () => request<PlanillaCama[]>('/api/cocina/planilla'),
+  // Enviar a cocina la planilla de un sector para una comida de hoy (solo nutricionistas). Queda cerrada.
+  enviar: (sector: Sector, turno: TurnoComida) =>
+    request<EnvioResumen>('/api/cocina/envios', { method: 'POST', body: { sector, turno } }),
+  // Lo enviado para una comida (sin fecha = hoy)
+  comida: (turno: TurnoComida, fecha?: string) =>
+    request<ComidaCocina>(`/api/cocina/comidas?turno=${turno}${fecha ? `&fecha=${fecha}` : ''}`),
+  // Registro de planillas enviadas por día y comida (sin fechas = últimos 30 días)
+  registros: (desde: string, hasta: string) =>
+    request<RegistroComida[]>(`/api/cocina/registros?desde=${desde}&hasta=${hasta}`),
+  totalizaciones: (fecha?: string) =>
+    request<Totalizaciones>(`/api/cocina/totalizaciones${fecha ? `?fecha=${fecha}` : ''}`),
   // Nota para cocina/camareros del paciente (solo nutrición y administración pueden guardarla)
   guardarObservacion: (pacienteId: number, texto: string) =>
     request<{ texto: string | null }>(`/api/pacientes/${pacienteId}/observacion-cocina`, {
