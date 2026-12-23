@@ -9,6 +9,8 @@ import MenusPage from './pages/MenusPage'
 import PacienteDetallePage from './pages/PacienteDetallePage'
 import PacientesPage from './pages/PacientesPage'
 import PerfilPage from './pages/PerfilPage'
+import RegistrosPage from './pages/RegistrosPage'
+import TotalizacionesPage from './pages/TotalizacionesPage'
 import UsuariosPage from './pages/UsuariosPage'
 
 export default function App() {
@@ -50,6 +52,8 @@ export default function App() {
           }
         />
         <Route path="/cocina" element={<CocinaPage />} />
+        <Route path="/totalizaciones" element={<TotalizacionesPage />} />
+        <Route path="/registros" element={<RegistrosPage />} />
         <Route
           path="/menus"
           element={

@@ -66,6 +66,11 @@ public class SecurityConfig {
                 .requestMatchers("/api/alimentos/**", "/api/platos/**", "/api/menus/**")
                         .hasAnyRole("ADMINISTRADOR", "NUTRICIONISTA")
 
+                // Envío de la planilla a cocina por comida: solo un NUTRICIONISTA (queda su firma)
+                .requestMatchers(HttpMethod.POST, "/api/cocina/envios").hasRole("NUTRICIONISTA")
+                // La planilla EN VIVO es la de trabajo de nutrición: cocina solo ve lo que se le envió
+                .requestMatchers(HttpMethod.GET, "/api/cocina/planilla").hasAnyRole("ADMINISTRADOR", "NUTRICIONISTA")
+
                 // Planilla de cocina (RF06): la ven cocina, nutrición y administración.
                 // Solo expone cama, nombre, régimen y alertas alimentarias (no el diagnóstico ni la evolución).
                 .requestMatchers(HttpMethod.GET, "/api/cocina/**")

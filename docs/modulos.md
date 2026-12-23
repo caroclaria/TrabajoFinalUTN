@@ -20,7 +20,9 @@ Registro de preferencias alimentarias por paciente (Aceptado, Rechazo, Alergia, 
 Validación automática entre los ingredientes del menú asignado y las preferencias/alergias del paciente. Notificación visual ante incompatibilidades y sugerencia de plato de reemplazo.
 
 ## 6. Módulo de Cocina y Comandas — RF06
-Consolidados de producción por turno, piso y régimen. Emisión de rótulos/comandas individuales por cama con advertencias nutricionales visibles.
+Planilla de prescripción de regímenes por sector, con las advertencias alimentarias y observaciones de cada cama. La nutricionista **envía la planilla de cada sector a cocina por comida** (desayuno, almuerzo, merienda, cena); recién entonces cocina la ve, y queda cerrada para esa comida. Con lo enviado se generan las **totalizaciones**: raciones por piso y régimen para cada comida.
+
+> La emisión de rótulos/comandas individuales por cama prevista en la propuesta se quitó del alcance.
 
 ---
 

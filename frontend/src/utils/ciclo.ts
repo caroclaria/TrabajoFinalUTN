@@ -17,6 +17,21 @@ export function turnoSugerido(fecha: Date = new Date()): TurnoComida {
   return fecha.getHours() < 15 ? 'ALMUERZO' : 'CENA'
 }
 
+// Comida que se está planificando según la hora (para enviar la planilla a cocina):
+// hasta las 9 h el desayuno, hasta las 13 h el almuerzo, hasta las 17 h la merienda y después la cena
+export function turnoActual(fecha: Date = new Date()): TurnoComida {
+  const h = fecha.getHours()
+  if (h < 9) return 'DESAYUNO'
+  if (h < 13) return 'ALMUERZO'
+  if (h < 17) return 'MERIENDA'
+  return 'CENA'
+}
+
+// "2026-12-02T11:32:05" -> "11:32"
+export function horaDe(fechaHora: string): string {
+  return fechaHora.slice(11, 16)
+}
+
 // "2026-12-02" -> Date local (sin corrimiento por zona horaria)
 export function desdeIso(iso: string): Date {
   const [anio, mes, dia] = iso.split('-').map(Number)
